@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+via.json
+Legacy/
+*.user
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+display.json
+overlay.json

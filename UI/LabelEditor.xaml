@@ -1,0 +1,25 @@
+<Window x:Class="LabelEditor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="キーの表示名を編集" Icon="Layer.ico"
+ Width="460" SizeToContent="Height" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize"
+ Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}" FontSize="14" FontFamily="Segoe UI, Yu Gothic UI" UseLayoutRounding="True">
+ <WindowChrome.WindowChrome><WindowChrome CaptionHeight="48" GlassFrameThickness="0" ResizeBorderThickness="0" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
+ <Window.Resources><ResourceDictionary Source="Theme.xaml"/></Window.Resources>
+ <Border x:Name="Root" Background="{DynamicResource WindowBg}" Padding="24">
+ <StackPanel>
+  <TextBlock Text="キーの表示名を編集" FontWeight="Bold" FontSize="20"/>
+  <TextBlock x:Name="KeyInfo" Foreground="{DynamicResource AccentText}" Margin="0,10,0,18" TextWrapping="Wrap"/>
+  <TextBlock Text="表示名" FontWeight="SemiBold" Margin="0,0,0,7"/>
+  <Border Background="{DynamicResource PanelBg}" BorderThickness="1" BorderBrush="{DynamicResource Accent}" CornerRadius="8" Padding="12,9">
+   <TextBox x:Name="Input" Background="Transparent" Foreground="{DynamicResource Text}" BorderThickness="0"
+      CaretBrush="{DynamicResource Text}" FontSize="17" MaxLength="32" TextChanged="Validate"/>
+  </Border>
+  <TextBlock x:Name="DefaultText" Style="{StaticResource Hint}" Margin="0,9,0,0"/>
+  <TextBlock Text="キーボード本体の動作は変わりません。" Style="{StaticResource Hint}" Margin="0,3,0,21"/>
+  <DockPanel>
+   <Button DockPanel.Dock="Right" x:Name="Confirm" Content="適用" Style="{StaticResource Action}" IsDefault="True" MinWidth="84" Click="Apply"/>
+   <Button DockPanel.Dock="Right" Content="キャンセル" Margin="0,0,9,0" IsCancel="True"/>
+   <Button Content="既定に戻す" Style="{StaticResource Bare}" HorizontalAlignment="Left" Click="Restore"/>
+  </DockPanel>
+ </StackPanel>
+ </Border>
+</Window>

@@ -1,0 +1,58 @@
+<UserControl x:Class="PlacementPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Foreground="{DynamicResource Text}">
+ <UserControl.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Theme.xaml"/></ResourceDictionary.MergedDictionaries>
+   <Style TargetType="Slider">
+    <Setter Property="IsMoveToPointEnabled" Value="True"/>
+    <Setter Property="IsSnapToTickEnabled" Value="True"/>
+    <Setter Property="Height" Value="30"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+     <Grid>
+      <Border Background="{DynamicResource Edge}" Height="5" CornerRadius="2"/>
+      <Track x:Name="PART_Track">
+       <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="{DynamicResource Accent}" Height="5" CornerRadius="2"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+       <Track.Thumb><Thumb Width="18" Height="18" Cursor="Hand"><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Fill="{DynamicResource AccentLight}" Stroke="{DynamicResource AccentOutline}" StrokeThickness="2"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+       <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge" Opacity="0"/></Track.IncreaseRepeatButton>
+      </Track>
+     </Grid>
+    </ControlTemplate></Setter.Value></Setter>
+   </Style>
+  </ResourceDictionary>
+ </UserControl.Resources>
+   <StackPanel>
+    <TextBlock Text="表示先" FontWeight="SemiBold" Margin="0,0,0,8"/>
+    <ComboBox x:Name="Targets" SelectionChanged="Changed"/>
+    <TextBlock x:Name="Info" Style="{StaticResource Hint}" Margin="0,6,0,19"/>
+    <DockPanel>
+     <TextBlock x:Name="PositionLabel" DockPanel.Dock="Right" Foreground="{DynamicResource AccentText}"/>
+     <TextBlock Text="表示位置" FontWeight="SemiBold"/>
+    </DockPanel>
+    <Grid Margin="0,10,0,0">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="185"/></Grid.ColumnDefinitions>
+     <Border Background="{DynamicResource WindowBg}" BorderThickness="1" BorderBrush="{DynamicResource Edge}" CornerRadius="12" Height="214" Padding="7">
+      <Canvas x:Name="Stage" Background="{DynamicResource PanelBg}" ClipToBounds="True" SizeChanged="ResizeStage" Cursor="Hand"
+          MouseLeftButtonDown="Press" MouseMove="Drag" MouseLeftButtonUp="Release">
+       <Line x:Name="Across" Stroke="{DynamicResource Edge}" StrokeDashArray="4,5"/>
+       <Line x:Name="Down" Stroke="{DynamicResource Edge}" StrokeDashArray="4,5"/>
+       <Border x:Name="Mini" CornerRadius="5" Background="{DynamicResource WindowBg}" BorderThickness="1" BorderBrush="{DynamicResource Accent}" Cursor="SizeAll" Padding="3">
+        <Viewbox x:Name="KeysPreview"/>
+       </Border>
+      </Canvas>
+     </Border>
+     <UniformGrid x:Name="Positions" Grid.Column="1" Rows="3" Columns="3" Height="164" Margin="18,0,0,0"/>
+    </Grid>
+    <TextBlock Text="9 か所から選ぶか、左のキーボードをドラッグして調整できます。" Style="{StaticResource Hint}" Margin="0,8,0,17"/>
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="30"/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <StackPanel>
+      <DockPanel><TextBlock x:Name="ScaleText" DockPanel.Dock="Right" Foreground="{DynamicResource AccentText}"/><TextBlock FontWeight="SemiBold" Text="表示幅の上限"/></DockPanel>
+      <Slider x:Name="Scale" Minimum="25" Maximum="95" ValueChanged="Changed" Margin="0,6,0,0"/>
+     </StackPanel>
+     <StackPanel Grid.Column="2">
+      <DockPanel><TextBlock x:Name="AlphaText" DockPanel.Dock="Right" Foreground="{DynamicResource AccentText}"/><TextBlock FontWeight="SemiBold" Text="不透明度"/></DockPanel>
+      <Slider x:Name="Alpha" Minimum="30" Maximum="100" ValueChanged="Changed" Margin="0,6,0,0"/>
+     </StackPanel>
+    </Grid>
+   </StackPanel>
+</UserControl>

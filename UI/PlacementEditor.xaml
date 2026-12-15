@@ -1,0 +1,31 @@
+<Window x:Class="PlacementEditor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="表示位置とサイズ" Icon="Layer.ico" Width="670" Height="661" MinWidth="565" MinHeight="410" WindowStartupLocation="CenterScreen"
+ Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}" FontSize="14" FontFamily="Segoe UI Variable Text, Segoe UI, Yu Gothic UI"
+ UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ <WindowChrome.WindowChrome><WindowChrome CaptionHeight="56" GlassFrameThickness="0" ResizeBorderThickness="6" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
+ <Window.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Theme.xaml"/></ResourceDictionary.MergedDictionaries>
+  </ResourceDictionary>
+ </Window.Resources>
+ <DockPanel x:Name="Root" Background="{DynamicResource WindowBg}">
+  <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Line}" Padding="25,0,12,0" Height="59">
+   <DockPanel>
+    <Button DockPanel.Dock="Right" WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Bare}" Width="40" Click="Cancel" ToolTip="保存せず閉じる">
+     <Path Stroke="{DynamicResource Text}" Data="M0,0 L11,11 M0,11 L11,0" StrokeThickness="1.3"/>
+    </Button>
+    <TextBlock VerticalAlignment="Center" Text="表示位置とサイズ" FontSize="20" FontWeight="Bold"/>
+   </DockPanel>
+  </Border>
+  <Border DockPanel.Dock="Bottom" Background="{DynamicResource PanelBg}" Padding="22,14" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
+   <DockPanel>
+    <Button Style="{StaticResource Action}" DockPanel.Dock="Right" Content="保存する" Click="Apply" MinWidth="112" Margin="10,0,0,0"/>
+    <Button DockPanel.Dock="Right" Content="4 秒間プレビュー" Click="TryDisplay"/>
+    <Button HorizontalAlignment="Left" Content="初期設定に戻す" Style="{StaticResource Bare}" Click="Restore"/>
+   </DockPanel>
+  </Border>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+   <ContentControl x:Name="Host" Margin="26,20"/>
+  </ScrollViewer>
+ </DockPanel>
+</Window>
