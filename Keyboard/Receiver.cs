@@ -111,49 +111,72 @@ static class Receiver
         return r[2] * 256 + r[3];
     }
 
-    // Require a single stable bit and a release. No key history is retained.
-    public static async Task<int> Learn(Device device, Action<int,double> progress, CancellationToken stop)
+    internal static async Task<int?> TryVersion(FileStream file, CancellationToken stop)
     {
-        using var file = Open(device);
-        var baseline = await Matrix(file, stop);
-        progress(-1,0);
-        int candidate = -1;
-        long started = 0;
-        bool ready = false;
-        long deadline = Environment.TickCount64 + 30000;
-        while (Environment.TickCount64 < deadline)
+        try
         {
-            await Task.Delay(35, stop);
-            var next = await Matrix(file, stop);
-            stop.ThrowIfCancellationRequested();
-            int bit = -1;
-            for (int i = 3; i < next.Length; i++)
-            {
-                uint delta = (uint)(next[i] ^ baseline[i]);
-                if (delta == 0) continue;
-                if (bit != -1 || !System.Numerics.BitOperations.IsPow2(delta) || next[i] < baseline[i])
-                    throw new IOException("他のキーを離して、登録するキーだけでもう一度お試しください。");
-                bit = i * 8 + System.Numerics.BitOperations.TrailingZeroCount(delta);
-            }
-            if (bit < 0)
-            {
-                if (ready) return candidate;
-                if (candidate >= 0) progress(-1,-1);
-                candidate = -1;
-                continue;
-            }
-            if (candidate >= 0 && candidate != bit)
-                throw new IOException("キーが途中で変わりました。1 つのキーだけを押してください。");
-            if (candidate < 0)
-            {
-                candidate = bit;
-                started = Environment.TickCount64;
-                deadline = started + 10000;
-            }
-            double fraction = Math.Min(1, (Environment.TickCount64 - started) / 800d);
-            if (!ready) progress(bit, fraction);
-            ready = fraction >= 1;
+            int version = await Version(file, stop);
+            return version is >= 7 and <= 255 ? version : null;
         }
+        catch (Exception ex) when (!stop.IsCancellationRequested && ex is IOException or OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    public static Task<int> Learn(Device device, byte[] mask, IProgress<(int,double)> progress, CancellationToken stop, RegistrationLog log)
+        => RunCapture((ready, token) => Capture(device, mask, progress, ready, token, log), stop);
+
+    // Opening the HID handle is synchronous. Bound the caller's wait even if
+    // the driver does not complete a cancelled operation promptly.
+    internal static async Task<int> RunCapture(Func<Action,CancellationToken,Task<int>> capture,
+        CancellationToken stop, int preparationMs = 3000)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        limit.CancelAfter(preparationMs);
+        var token = limit.Token;
+        var work = Task.Run(() => capture(() => limit.CancelAfter(45000), token), token);
+        return await work.WaitAsync(token).ConfigureAwait(false);
+    }
+
+    // Require a single stable bit and a release. No key history is retained.
+    static async Task<int> Capture(Device device, byte[] mask, IProgress<(int,double)> progress, Action prepared, CancellationToken stop, RegistrationLog log)
+    {
+        log.Write("opening HID");
+        using var file = Open(device);
+        stop.ThrowIfCancellationRequested();
+        log.Write("requesting initial matrix");
+        var capture = new KeyCapture(mask);
+        var report = await Matrix(file, stop);
+        stop.ThrowIfCancellationRequested();
+        prepared();
+        log.Write("initial matrix received, polling");
+        long deadline = Environment.TickCount64 + 30000;
+        int previous = int.MinValue;
+        double fraction = 0;
+        while (true)
+        {
+            long now = Environment.TickCount64;
+            if (capture.Sample(report, now)) return capture.Candidate;
+            if ((capture.SawInput || capture.Candidate != KeyCapture.ReleaseAll) &&
+                (previous != capture.Candidate || fraction != capture.Fraction))
+            {
+                previous = capture.Candidate;
+                fraction = capture.Fraction;
+                progress.Report((previous, fraction));
+                if (fraction == 1) deadline = now + 10000;
+            }
+            if (now >= deadline) break;
+            await Task.Delay(35, stop);
+            report = await Matrix(file, stop);
+            stop.ThrowIfCancellationRequested();
+        }
+        if (!capture.SawInput)
+        {
+            log.Write("no key activity in matrix");
+            throw new IOException("押下情報が届きません。VIA のキーテスターで Test Matrix を有効にし、キーが反応するか確認してください。");
+        }
+        log.Write("detection deadline exceeded");
         throw new IOException("キーの押下と解放を確認できませんでした。キーから手を離して、もう一度お試しください。");
     }
 }

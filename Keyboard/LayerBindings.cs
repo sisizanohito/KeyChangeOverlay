@@ -6,6 +6,7 @@ using System.Linq;
 sealed class LayerBindings
 {
     public const int RightAlt = -1;
+    internal int? Protocol { get; set; }
     readonly Dictionary<int,int> keys = new();
     public LayerBindings() {}
     readonly HashSet<int> toggles = new(), held = new(), latched = new();

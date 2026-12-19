@@ -88,7 +88,7 @@ public partial class PlacementPanel : UserControl
     }
 
     void Changed(object sender, RoutedEventArgs e) => UpdateView();
-    void ResizeStage(object sender, SizeChangedEventArgs e) => UpdateView();
+    void ResizeStage(object sender, SizeChangedEventArgs e) => ArrangeMiniature(Current);
 
     void UpdateView()
     {
@@ -117,8 +117,15 @@ public partial class PlacementPanel : UserControl
             if (selected) { b.SetResourceReference(BackgroundProperty,"Accent"); b.SetResourceReference(ForegroundProperty,"OnAccent"); PositionLabel.Text = Labels[i]; }
             else { b.ClearValue(BackgroundProperty); b.ClearValue(ForegroundProperty); }
         }
+        ArrangeMiniature(p);
+        Edited?.Invoke();
+        if (timer.IsEnabled && !Stage.IsMouseCaptured) ShowTrial();
+    }
+
+    void ArrangeMiniature(Placement p)
+    {
         double w = Stage.ActualWidth, h = Stage.ActualHeight;
-        if (w > 0 && h > 0)
+        if (w > 0 && h > 0 && natural.Width > 0 && natural.Height > 0)
         {
             Across.X2 = w; Across.Y1 = Across.Y2 = h/2;
             Down.Y2 = h; Down.X1 = Down.X2 = w/2;
@@ -129,8 +136,6 @@ public partial class PlacementPanel : UserControl
             Canvas.SetLeft(Mini,.02*w + x*(.96*w-Mini.Width));
             Canvas.SetTop(Mini,.045*h + y*(.91*h-Mini.Height));
         }
-        Edited?.Invoke();
-        if (timer.IsEnabled && !Stage.IsMouseCaptured) ShowTrial();
     }
 
     void Press(object sender, MouseButtonEventArgs e)

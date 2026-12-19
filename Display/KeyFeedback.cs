@@ -22,6 +22,31 @@ sealed class KeyFeedback(int columns, LayerBindings bindings)
         return 8 * (start + index / columns * stride + stride - 1 - col / 8) + col % 8;
     }
 
+    internal static int? LayoutBit(Layout data, int columns, LayerBindings bindings, int index)
+    {
+        if (index < 0) return null;
+        int bit = Bit(index, MatrixStart(data, columns, bindings), columns);
+        return bit < 264 && KeyIndex(data, columns, bit, bindings) == index ? bit : null;
+    }
+
+    internal static byte[] CaptureMask(Layout data, int columns, LayerBindings bindings)
+    {
+        var mask = new byte[33];
+        int start = MatrixStart(data, columns, bindings);
+        foreach (var row in data.Rows)
+            foreach (var key in row)
+            {
+                Include(Bit(key.Index, start, columns));
+                if (bindings.Protocol == null && start == 3) Include(Bit(key.Index, 4, columns));
+            }
+        return mask;
+
+        void Include(int bit)
+        {
+            if (bit / 8 < mask.Length) mask[bit / 8] |= (byte)(1 << (bit % 8));
+        }
+    }
+
     static int Target(string code)
     {
         if (code == "Fn") return 1;
@@ -41,6 +66,10 @@ sealed class KeyFeedback(int columns, LayerBindings bindings)
 
     static int MatrixStart(Layout data, int columns, LayerBindings bindings)
     {
+        // VIA 12 added a row offset before the matrix. Keep stored trigger
+        // bits in raw HID coordinates, including the report ID.
+        if (bindings.Protocol is int version) return version >= 12 ? 4 : 3;
+        // Older devices may not answer the protocol query.
         foreach (var row in data.Rows)
             foreach (var key in row)
             {

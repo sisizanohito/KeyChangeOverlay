@@ -48,7 +48,7 @@ sealed class Overlay : Window
     }
 
     public static Border Board(Layout data, Keys key, bool preview = false, Dictionary<int,KeyFace>? keys = null,
-        Action<int>? edit = null)
+        Action<int>? edit = null, Action<int>? select = null)
     {
         int layer = data.Triggers[key];
         var panel = new StackPanel();
@@ -100,13 +100,22 @@ sealed class Overlay : Window
                 keys?.Add(slot.Index, face);
                 if (preview)
                 {
+                    if (select != null)
+                    {
+                        cap.Cursor = System.Windows.Input.Cursors.Hand;
+                        cap.ToolTip = $"{label}　・　クリックで選択";
+                    }
                     if (edit != null)
                     {
                         cap.ToolTip = $"{label}　・　右クリックで表示名を編集";
                         cap.MouseRightButtonUp += (_, e) => { e.Handled = true; edit(slot.Index); };
                     }
                     cap.MouseLeftButtonDown += (_, _) => { cap.CaptureMouse(); face.Click(true); };
-                    cap.MouseLeftButtonUp += (_, _) => cap.ReleaseMouseCapture();
+                    cap.MouseLeftButtonUp += (_, e) => {
+                        bool choose = cap.IsMouseCaptured && cap.IsMouseOver;
+                        cap.ReleaseMouseCapture();
+                        if (choose && select != null) { e.Handled = true; select(slot.Index); }
+                    };
                     cap.LostMouseCapture += (_, _) => face.Click(false);
                 }
             }

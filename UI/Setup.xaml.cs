@@ -7,7 +7,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Win32;
 
 public partial class Setup : Window
@@ -22,6 +24,7 @@ public partial class Setup : Window
     void SwitchPage(object sender, RoutedEventArgs e)
     {
         bool display = DisplayTab.IsChecked == true;
+        CrashLog.Event(display ? "display tab" : "keyboard tab");
         KeyboardPage.Visibility = display ? Visibility.Collapsed : Visibility.Visible;
         DisplayPage.Visibility = display ? Visibility.Visible : Visibility.Collapsed;
         Title = display ? "KeyChangeOverlay  •  表示設定" : "KeyChangeOverlay  •  キーボード設定";
@@ -59,19 +62,45 @@ public partial class Setup : Window
         DisplayTab.Checked += SwitchPage;
         KeyboardTab.Checked += SwitchPage;
         SyncThemes();
+        ThemeList.PreviewMouseLeftButtonDown += (_, _) => CrashLog.Event("theme dropdown pressed");
+        ThemeList.DropDownOpened += (_, _) => CrashLog.Event("theme dropdown opened");
+        ThemeList.DropDownClosed += (_, _) => CrashLog.Event("theme dropdown closed");
+        StateChanged += (_, _) => CrashLog.Event($"settings state={WindowState}");
+        DpiChanged += (_, e) => CrashLog.Event($"settings dpi={e.NewDpi.PixelsPerInchX:F0}");
         ThemeList.SelectionChanged += (_,_) => {
             if (ThemeList.SelectedItem is Palette theme && theme != Palette.Current) SelectTheme(theme);
         };
-        Root.SizeChanged += (_, e) => Preview.MaxHeight = Math.Clamp(e.NewSize.Height - 600, 160, 420);
+        SourceInitialized += (_, _) => {
+            if (PresentationSource.FromVisual(this) is HwndSource source)
+            {
+                source.CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
+                CrashLog.Event($"settings render={source.CompositionTarget.RenderMode} dpi={VisualTreeHelper.GetDpi(this).PixelsPerInchX:F0}");
+            }
+        };
+        // Keep the preview's height limit stable while dragging the window edge.
+        var resize = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(180) };
+        resize.Tick += (_, _) => {
+            resize.Stop();
+            if (!IsVisible || WindowState == WindowState.Minimized || Root.ActualHeight <= 0) return;
+            Preview.MaxHeight = Math.Clamp(Root.ActualHeight - 600, 160, 420);
+            CrashLog.Event($"settings settled {Root.ActualWidth:F0}x{Root.ActualHeight:F0} state={WindowState}");
+        };
+        Root.SizeChanged += (_, e) => {
+            if (!resize.IsEnabled)
+                CrashLog.Event($"settings resize {e.NewSize.Width:F0}x{e.NewSize.Height:F0} state={WindowState}");
+            resize.Stop();
+            resize.Start();
+        };
         Height = Math.Min(Height, SystemParameters.WorkArea.Height - 12);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width - 12);
         IsVisibleChanged += (_, _) => {
+            CrashLog.Event(IsVisible ? "settings shown" : "settings hidden");
             if (IsVisible)
             {
                 original = Placement.Load();
                 PlacementView.Fill(original, DisplayTarget.Connected());
             }
-            else KeyboardTab.IsChecked = true;
+            else { resize.Stop(); KeyboardTab.IsChecked = true; }
             WatchPreview();
         };
         Clear();
@@ -80,6 +109,7 @@ public partial class Setup : Window
 
     internal void SelectTheme(Palette theme)
     {
+        CrashLog.Event("applying theme");
         try { if (theme != Palette.Current) theme.Save(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -90,7 +120,8 @@ public partial class Setup : Window
 
     void SyncThemes()
     {
-        ThemeList.ItemsSource = Palette.Custom is Palette custom ? Palette.Choices.Append(custom) : Palette.Choices;
+        if (ThemeList.ItemsSource == null || ThemeList.Items.OfType<Palette>().LastOrDefault(p => p.Id == "custom") != Palette.Custom)
+            ThemeList.ItemsSource = Palette.Custom is Palette custom ? Palette.Choices.Append(custom).ToArray() : Palette.Choices;
         ThemeList.SelectedItem = Palette.Current;
     }
 
@@ -99,9 +130,6 @@ public partial class Setup : Window
         var editor = new ThemeEditor { Owner = this };
         if (editor.ShowDialog() == true) SelectTheme(editor.Result!);
     }
-
-    void Minimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-    void CloseSetup(object sender, RoutedEventArgs e) => Close();
 
     CancellationToken Start()
     {
@@ -117,7 +145,6 @@ public partial class Setup : Window
         caps.Clear();
         labels = new();
         model = null;
-        candidate = null;
         Import.Content = "保存 JSON を使う";
         definition = saved = null;
         raw = null;
@@ -208,23 +235,21 @@ public partial class Setup : Window
                 return;
             }
             Connection.Text = "VIA の公開カタログで機種を検索中…";
-            int version;
-            using (var file = Receiver.Open(device)) version = await Receiver.Version(file, token);
+            int? version = null;
+            try
+            {
+                using var file = Receiver.Open(device);
+                version = await Receiver.TryVersion(file, token);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             if (token.IsCancellationRequested) return;
-            if (version is < 7 or > 255) throw new IOException();
+            bindings.Protocol = version;
             string json = await Profile.Lookup(device, version, token);
             if (token.IsCancellationRequested) return;
-            Connection.Text = "同じ ID の候補です。機種が違う場合はメーカーの JSON を選んでください。";
             var d = ViaDefinition.Parse(json, device.Id);
-            if (!Matches(device.Product, d.Name))
-            {
-                Model.Text = $"候補「{d.Name}」と接続名が異なります。";
-                Source.Text = "正しい機種定義を選択してください。";
-                candidate = json;
-                Import.Content = "この候補を試す";
-                Import.IsEnabled = true;
-                return;
-            }
+            Connection.Text = Matches(device.Product, d.Name)
+                ? "VIA 公式の機種定義を取得しました。配列を確認してください。"
+                : $"接続名と異なる「{d.Name}」を取得しました。配列が違う場合は機種定義 JSON を選んでください。";
             await Read(device, json, null, 1, token);
         }
         catch (Exception)
@@ -234,7 +259,6 @@ public partial class Setup : Window
         }
     }
 
-    string? candidate;
     static bool Matches(string a, string b)
     {
         static string Clean(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
@@ -244,7 +268,6 @@ public partial class Setup : Window
     async Task Read(Device device, string json, string? export, int layer, CancellationToken token)
     {
         var d = ViaDefinition.Parse(json, device.Id);
-        candidate = null;
         definition = json;
         model = d;
         saved = export;
@@ -266,6 +289,8 @@ public partial class Setup : Window
             if (export == null)
             {
                 using var file = Receiver.Open(device);
+                bindings.Protocol ??= await Receiver.TryVersion(file, token);
+                token.ThrowIfCancellationRequested();
                 var map = await Receiver.Keymap(file, d.Size, token);
                 if (token.IsCancellationRequested) return;
                 raw = map;
@@ -276,6 +301,18 @@ public partial class Setup : Window
                 using var doc = JsonDocument.Parse(export);
                 count = doc.RootElement.GetProperty("layers").GetArrayLength();
                 if (count is < 1 or > 256) throw new InvalidDataException("レイヤー数が不正です。");
+                if (bindings.Protocol == null)
+                {
+                    try
+                    {
+                        using var file = Receiver.Open(device);
+                        var version = await Receiver.TryVersion(file, token);
+                        token.ThrowIfCancellationRequested();
+                        bindings.Protocol = version;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                    token.ThrowIfCancellationRequested();
+                }
             }
             layer = Math.Min(layer, count - 1);
             layout = Layout.Create(d, raw, export, layer, bindings.For(layer) == LayerBindings.RightAlt, labels);
@@ -427,8 +464,8 @@ public partial class Setup : Window
     async void LoadSaved(object sender, RoutedEventArgs e)
     {
         if (Selected is not Device device) return;
-        if (candidate != null || saved != null)
-            await Read(device, candidate ?? definition!, null, 1, Start());
+        if (saved != null)
+            await Read(device, definition!, null, 1, Start());
         else OpenJson(Pick(), true);
     }
 
@@ -439,15 +476,18 @@ public partial class Setup : Window
         {
             if (new FileInfo(path).Length > 2_000_000) throw new InvalidDataException("JSON が大きすぎます。");
             string json = File.ReadAllText(path);
+            using var doc = JsonDocument.Parse(json);
+            export |= doc.RootElement.TryGetProperty("layers", out _);
+            string? source = definition;
             if (export)
             {
-                using var doc = JsonDocument.Parse(json);
-                Layout.Create(model!, null, json, 0, false);
+                if (source == null) throw new InvalidDataException("先に VIA の機種定義 JSON を選んでから、保存 JSON を読み込んでください。");
+                Layout.Create(ViaDefinition.Parse(source, device.Id), null, json, 0, false);
                 json = JsonSerializer.Serialize(new { layers = doc.RootElement.GetProperty("layers") });
             }
             else ViaDefinition.Parse(json, device.Id);
-            Connection.Text = "選択した JSON を使用します。保存後は次回から自動で認識します。";
-            await Read(device, export ? definition! : json, export ? json : null, 1, Start());
+            Connection.Text = export ? "保存 JSON の割り当てを読み込みます。" : "選択した JSON を使用します。保存後は次回から自動で認識します。";
+            await Read(device, export ? source! : json, export ? json : null, export ? 0 : 1, Start());
         }
         catch (Exception ex)
         {

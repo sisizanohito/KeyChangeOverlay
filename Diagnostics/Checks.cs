@@ -1,12 +1,101 @@
 using System;
 using System.IO;
+using System.Net.Http;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using System.Windows.Media;
 
 static class Checks
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern IntPtr SendMessageW(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
+    public static int WindowChanges(Application app)
+    {
+        Profile.StoreDirectory = Path.Combine(Path.GetTempPath(), "KeyChangeOverlay-Tests", Guid.NewGuid().ToString());
+        CrashLog.Start();
+        app.Startup += async (_, _) =>
+        {
+            var ui = new Setup { ShowInTaskbar = false };
+            ui.Preview.Child = Overlay.Board(PlacementPanel.Example(), System.Windows.Forms.Keys.None, true);
+            ui.Empty.Visibility = Visibility.Collapsed;
+            // Exercise the reported client sizes even on smaller displays.
+            foreach (var size in new[] { new Size(910,773), new Size(910,774), new Size(3072,1657), new Size(910,773) })
+            {
+                ui.Root.Measure(size);
+                ui.Root.Arrange(new Rect(size));
+                ui.Root.UpdateLayout();
+                var actual = ui.Root.RenderSize;
+                if (Math.Abs(actual.Width-size.Width) > 1 || Math.Abs(actual.Height-size.Height) > 1)
+                    throw new Exception($"Unexpected settings layout size {actual}, requested {size}");
+                var frame = new RenderTargetBitmap((int)size.Width,(int)size.Height,96,96,PixelFormats.Pbgra32);
+                frame.Render(ui.Root);
+            }
+            Console.WriteLine("910x773, 910x774, 3072x1657 and restore rendered OK");
+            ui.Show();
+            async Task Settle() => await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            await Settle();
+            ui.Width = 924;
+            for (int i = 0; i < 12; i++)
+            {
+                ui.Height = 810 + i % 2;
+                await Settle();
+            }
+            await Task.Delay(300);
+            await Settle();
+            if (ui.Preview.MaxHeight != Math.Clamp(ui.Root.ActualHeight - 600, 160, 420))
+                throw new Exception("Preview size did not settle");
+            foreach (bool display in new[] { false, true })
+            {
+                if (display) ui.DisplayTab.IsChecked = true;
+                foreach (var size in new[] { (660,490), (924,810), (710,565) })
+                {
+                    ui.Width = size.Item1;
+                    ui.Height = size.Item2;
+                    await Settle();
+                    var combo = ui.ThemeList;
+                    var toggle = (System.Windows.Controls.Primitives.ToggleButton)combo.Template.FindName("Toggle",combo);
+                    foreach (double x in new[] { 25d, combo.ActualWidth - 18 })
+                    {
+                        var point = new Point(x, combo.ActualHeight / 2);
+                        var screen = combo.PointToScreen(point);
+                        int packed = ((int)screen.Y << 16) | ((int)screen.X & 0xffff);
+                        var hwnd = new System.Windows.Interop.WindowInteropHelper(ui).Handle;
+                        // WM_NCHITTEST must return HTCLIENT for both the label and the arrow.
+                        if (SendMessageW(hwnd, 0x84, IntPtr.Zero, packed) != 1 ||
+                            ui.InputHitTest(combo.TranslatePoint(point,ui)) is not DependencyObject hit ||
+                            !(hit == toggle || toggle.IsAncestorOf(hit)))
+                            throw new Exception("Theme dropdown is not clickable");
+                    }
+                    var peer = new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(toggle);
+                    ((System.Windows.Automation.Provider.IToggleProvider)peer).Toggle();
+                    await Settle();
+                    var popup = (System.Windows.Controls.Primitives.Popup)combo.Template.FindName("PART_Popup",combo);
+                    if (!combo.IsDropDownOpen || !popup.IsOpen || !popup.Child.IsVisible) throw new Exception("Theme popup did not open");
+                    combo.SelectedIndex = (combo.SelectedIndex + 1) % Palette.Choices.Length;
+                    if (Palette.Current != combo.SelectedItem as Palette) throw new Exception("Theme selection failed");
+                    combo.IsDropDownOpen = false;
+                    ui.WindowState = WindowState.Maximized;
+                    await Settle();
+                    if (ui.WindowState != WindowState.Maximized) throw new Exception("Maximize failed");
+                    ui.WindowState = WindowState.Normal;
+                    await Settle();
+                    if (ui.WindowState != WindowState.Normal) throw new Exception("Restore failed");
+                }
+            }
+            ui.Hide();
+            var events = File.ReadAllText(Path.Combine(RegistrationLog.DirectoryPath, "crash.log"));
+            foreach (var tag in new[] { "start Windows", "settings resize", "settings settled", "settings render=SoftwareOnly", "settings state=Maximized",
+                "settings state=Normal", "theme dropdown opened", "applying theme", "settings hidden" })
+                if (!events.Contains(tag)) throw new Exception($"Missing log event: {tag}");
+            Console.WriteLine("Theme dropdown, resize, maximize and restore OK");
+            app.Shutdown();
+        };
+        return app.Run();
+    }
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool GetWindowRect(IntPtr handle, out NativeRect rect);
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -67,6 +156,20 @@ static class Checks
         using var file = File.Create(Path.Combine("obj/previews",name + ".png"));
         png.Save(file);
     }
+    sealed class CatalogHandler(string json) : HttpMessageHandler
+    {
+        internal readonly System.Collections.Generic.List<string> Paths = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, System.Threading.CancellationToken token)
+        {
+            Paths.Add(request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage
+            {
+                Content = new StringContent(Paths.Count == 1 ? "<!doctype html>" : json)
+            });
+        }
+    }
+
     public static int Run()
     {
         const string json = """
@@ -75,6 +178,28 @@ static class Checks
         """;
         const string saved = """{"layers":[["KC_A","KC_B","KC_C","KC_D"],["KC_TRNS","KC_NO","KC_UP","KC_RGHT"]]}""";
         void Check(bool ok) { if (!ok) throw new Exception("check failed"); }
+        const string fault = """
+            <Event><EventData><Data Name="AppName">KeyChangeOverlay.exe</Data>
+            <Data Name="ModuleName">C:\private\example.dll</Data><Data Name="ExceptionCode">c0000005</Data>
+            <Data Name="AppPath">private path</Data></EventData></Event>
+            """;
+        Check(CrashLog.FaultSummary(fault) == "module=example.dll exception=c0000005");
+        Check(CrashLog.FaultSummary(fault.Replace("KeyChangeOverlay.exe","other.exe")) == null);
+        // Simulate a driver that ignores cancellation, then retry successfully.
+        var stalled = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var first = Receiver.RunCapture((_, _) => stalled.Task, default, 100);
+            first.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+            Check(false);
+        }
+        catch (OperationCanceledException) { }
+        finally { stalled.SetResult(25); }
+        Check(Receiver.RunCapture((ready, _) =>
+        {
+            ready();
+            return Task.FromResult(24);
+        }, default).GetAwaiter().GetResult() == 24);
         var d = ViaDefinition.Parse(json, 0x12340001);
         var names = ViaDefinition.Parse(json.Replace("\"matrix\"", """
             "customKeycodes":[{"name":"BATTERY STATUS","shortName":"BATT ST"},{"name":"Mode","shortName":" "}],"matrix"
@@ -111,6 +236,14 @@ static class Checks
         """;
         Check(ViaDefinition.Parse(catalog,d.Id).Rows[0][0].Index == 2);
         var device = new Device("test", d.Id, "Test");
+        foreach (int? version in new int?[] { 10, 11, null })
+        {
+            var handler = new CatalogHandler(catalog);
+            using var client = new HttpClient(handler);
+            Check(Profile.Lookup(device, version, default, client).GetAwaiter().GetResult() == catalog);
+            string v2 = $"/definitions/v2/{d.Id}.json", v3 = $"/definitions/v3/{d.Id}.json";
+            Check(handler.Paths.SequenceEqual(version == 10 ? new[] { v2, v3 } : new[] { v3, v2 }));
+        }
         Check(Profile.PathFor(device) != Profile.PathFor(device with { Product = "Alternate" }));
         Check(d.Rows[0][1].X == 1.75);
         foreach (var bad in new[] { saved, json.Replace("1234","1111") })
@@ -119,12 +252,34 @@ static class Checks
             catch (InvalidDataException) { }
         }
         var layout = Layout.Create(d, null, saved, 1, true);
+        // With eight columns, mistaking the VIA 12 offset for data shifts every key down one row.
+        var split = layout with { Rows = [[new Slot(1,1,0,0,1)], [new Slot(9,1,0,1,1)]] };
+        foreach (int version in new[] { 11, 12 })
+        {
+            var unbound = new LayerBindings { Protocol = version };
+            var sample = new KeyFeedback(8, unbound);
+            sample.Sample(split, version == 12 ? [0,2,3,0,2,0] : [0,2,3,2,0], 100);
+            Check(sample.Down(1,100) && !sample.Down(9,100));
+            Check(KeyFeedback.KeyIndex(split,8,version == 12 ? 33 : 25,unbound) == 1);
+        }
         var feedback = new KeyFeedback(d.Columns, 24);
+        var v12 = new LayerBindings { Protocol = 12 };
+        var capture = new KeyCapture(KeyFeedback.CaptureMask(split,8,v12));
+        bool Feed(byte value, long now) => capture.Sample([0,2,3,0,value,0,99], now);
+        Check(!Feed(2,0) && capture.Candidate == KeyCapture.ReleaseAll);
+        Check(!Feed(0,35) && !Feed(0,70) && capture.Candidate == -1);
+        Check(!Feed(2,105) && !Feed(0,140) && !Feed(0,175) && capture.Fraction < 0);
+        Check(!capture.Sample([0,2,3,0,2,2,0],210) && capture.Candidate == KeyCapture.ReleaseAll);
+        Check(!Feed(0,245) && !Feed(0,280) && !Feed(2,315) && !Feed(2,1120));
+        Check(!Feed(0,1155) && Feed(0,1190) && capture.Candidate == 33);
         feedback.Sample(layout, [0,2,3,1,2], 100);
         Check(feedback.Down(0,100) && feedback.Down(3,100) && !feedback.Down(2,100));
         feedback.Sample(layout, [0,2,3,0,0], 130);
         Check(feedback.Down(3,190) && !feedback.Down(3,206));
         var wide = layout with { Layers = [["MO(1)", "B", "C", "D"], ["A","B","C","D"]] };
+        Check(KeyFeedback.LayoutBit(wide,16,v12,0) == 40);
+        Check(KeyFeedback.LayoutBit(wide,16,v12,1) == 41);
+        Check(KeyFeedback.LayoutBit(wide,16,v12,5) == null);
         var detected = new LayerBindings(new() { [1] = 40 });
         detected.ReadModes(wide with { Layers = [["TG(1)", "B", "C", "D"], wide.Layers[1]] },16);
         Check(detected.FromVia(1) && detected.IsToggle(1));
@@ -184,6 +339,43 @@ static class Checks
         board.Measure(new Size(900,600));
         Check(board.DesiredSize.Width > 0);
         Profile.StoreDirectory = Path.Combine(Path.GetTempPath(), "KeyChangeOverlay-Tests", Guid.NewGuid().ToString());
+        CrashLog.Start();
+        Check(CrashLog.Folder == RegistrationLog.DirectoryPath &&
+            File.ReadAllText(Path.Combine(CrashLog.Folder, "crash.log")).Contains("start Windows"));
+        var log = new RegistrationLog(0x12340001, false, 2);
+        try { throw new InvalidOperationException("private-device-path"); }
+        catch (Exception ex) { CrashLog.Write(ex); }
+        string crash = File.ReadAllText(Path.Combine(RegistrationLog.DirectoryPath,"crash.log"));
+        Check(crash.Contains("InvalidOperationException") && crash.Contains("Checks.Run") && !crash.Contains("private-device-path"));
+        var testStore = Profile.StoreDirectory;
+        string? previousTemp = Environment.GetEnvironmentVariable("TMP");
+        string? previousTempDir = Environment.GetEnvironmentVariable("TEMP");
+        try
+        {
+            Environment.SetEnvironmentVariable("TMP", testStore);
+            Environment.SetEnvironmentVariable("TEMP", testStore);
+            // A regular file cannot host a Logs subdirectory.
+            Profile.StoreDirectory = Path.Combine(testStore, "Logs", "crash.log");
+            CrashLog.Start();
+            var fallback = Path.Combine(testStore, "KeyChangeOverlay", "Logs");
+            Check(CrashLog.Folder == fallback && File.ReadAllText(Path.Combine(fallback,"crash.log")).Contains("start Windows"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TMP", previousTemp);
+            Environment.SetEnvironmentVariable("TEMP", previousTempDir);
+            Profile.StoreDirectory = testStore;
+            CrashLog.Start();
+        }
+        log.Write("response timeout", new OperationCanceledException("private-device-path"));
+        var trace = File.ReadAllText(RegistrationLog.FileName);
+        Check(trace.Contains("vid=1234 pid=0001 layer=2") && trace.Contains("response timeout OperationCanceledException")
+            && !trace.Contains("private-device-path"));
+        using (var full = File.OpenWrite(RegistrationLog.FileName)) full.SetLength(512 * 1024);
+        new RegistrationLog(0x12340001, true, 0);
+        Check(File.Exists(RegistrationLog.FileName + ".1") && File.ReadAllText(RegistrationLog.FileName).Contains("display"));
+        using (var locked = File.Open(RegistrationLog.FileName, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            log.Write("unavailable");
         var ui = new Setup();
         ui.Populate([], null);
         ui.Measure(new Size(760,740));
@@ -252,25 +444,27 @@ static class Checks
         var switches = new LayerBindings();
         var popup = new TriggerDialog(device,layout,d.Columns,1,switches);
         popup.Progress(-1,0);
-        Snapshot(popup.Root,"register",492,406);
+        Snapshot(popup.Root,"register",900,440);
         popup.Progress(24,.5);
         Check(!popup.Accept.IsEnabled && popup.Fill.ScaleX == .5);
-        popup.Detected(24);
+        popup.SelectKey(1);
+        Check(popup.Accept.IsEnabled && popup.Result == 25 && switches.Count == 0);
+        popup.SelectKey(0);
         Check(popup.Accept.IsEnabled && popup.Result == 24 && switches.Count == 0);
-        Snapshot(popup.Root,"register-confirm",492,406);
+        Snapshot(popup.Root,"register-confirm",900,440);
         switches.Set(0,24);
         popup.Detected(24);
         Check(popup.Accept.IsEnabled && popup.Guide.Text.Contains("0 → 1 → 0") && switches.Count == 1);
-        Snapshot(popup.Root,"cycle-confirm",492,406);
+        Snapshot(popup.Root,"cycle-confirm",900,440);
         switches.Remove(0);
         popup.Close();
         var screenKey = new TriggerDialog(device,layout,d.Columns,1,switches,true);
         switches.Set(1,24);
-        screenKey.Detected(24);
+        screenKey.SelectKey(0);
         Check(!screenKey.Accept.IsEnabled);
-        screenKey.Detected(25);
+        screenKey.SelectKey(1);
         Check(screenKey.Accept.IsEnabled && screenKey.Result == 25);
-        Snapshot(screenKey.Root,"display-key",492,406);
+        Snapshot(screenKey.Root,"display-key",900,440);
         screenKey.Close();
         switches.Remove(1);
         var independent = new LayerBindings(new() { [1]=24,[2]=25 }, [1], 26);

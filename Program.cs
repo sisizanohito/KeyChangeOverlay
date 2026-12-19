@@ -33,17 +33,30 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (!args.Any(a => a is "--check" or "--check-window" or "--check-displays" or "--scan"))
+            CrashLog.Start();
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => {
+            if (e.ExceptionObject is Exception error) CrashLog.Write(error);
+        };
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.DispatcherUnhandledException += (_, e) => CrashLog.Write(e.Exception, "WPF");
         Palette.Load();
         if (args.Contains("--check")) return Checks.Run();
         if (args.Contains("--check-displays")) return Checks.Displays();
+        if (args.Contains("--check-window")) return Checks.WindowChanges(app);
         if (args.Contains("--scan"))
         {
             foreach (var d in Receiver.Scan()) Console.WriteLine(d);
             return 0;
         }
         using var mutex = new Mutex(true, "KeyChangeOverlay.Session", out bool first);
-        if (!first) return 0;
+        if (!first)
+        {
+            CrashLog.Event("already running, duplicate instance exiting");
+            return 0;
+        }
+        _ = Task.Run(CrashLog.LastWindowsFault);
+        CrashLog.Event("initializing settings");
         var setup = new Setup();
         using var window = new OverlayGroup();
         using var menu = new Forms.ContextMenuStrip();
@@ -102,6 +115,13 @@ static class Program
                     if (current != null) bindings.ReadModes(current, def.Columns);
                     if (!bindings.HasMatrix && profile.Saved != null) return;
                     using var file = Receiver.Open(device);
+                    if (bindings.HasMatrix)
+                    {
+                        var version = await Receiver.TryVersion(file, token);
+                        token.ThrowIfCancellationRequested();
+                        bindings.Protocol = version;
+                        if (current != null) bindings.ReadModes(current, def.Columns);
+                    }
                     async Task Poll()
                     {
                         if (!bindings.HasMatrix) return;
@@ -282,7 +302,17 @@ static class Program
             if (current == null) Configure(active);
             else { preview = true; until = Environment.TickCount64 + 4000; }
         });
-        menu.Items.Add("終了", null, (_, _) => { quitting = true; app.Shutdown(); });
+        menu.Items.Add("ログの場所を開く", null, (_, _) => {
+            CrashLog.Event("open logs");
+            if (CrashLog.Folder is not string folder)
+            {
+                MessageBox.Show("ログを保存できません。ローカル アプリ データと一時フォルダーの空き容量、書き込み権限を確認してください。", "KeyChangeOverlay");
+                return;
+            }
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true }); }
+            catch (Exception) { MessageBox.Show($"ログの保存先を開けませんでした。\n{folder}", "KeyChangeOverlay"); }
+        });
+        menu.Items.Add("終了", null, (_, _) => { CrashLog.Event("exit requested"); quitting = true; app.Shutdown(); });
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
         long nextScan = 0;
         timer.Tick += (_, _) => {
@@ -311,7 +341,9 @@ static class Program
         };
         timer.Start();
         if (args.Contains("--display-settings")) app.Startup += (_,_) => EditPlacement();
+        CrashLog.Event("ready");
         int result = app.Run();
+        CrashLog.Event($"application exited code={result}");
         session.Cancel();
         session.Dispose();
         return result;

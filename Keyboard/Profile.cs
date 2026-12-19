@@ -16,12 +16,24 @@ record Profile(string Definition, string? Saved, int Layer, int Bit, Dictionary<
     public LayerBindings Bindings() => new(LayerKeys ?? new() { [Layer] = Bit }, ToggleLayers, DisplayBit, CyclePriority);
     static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(6), MaxResponseContentBufferSize = 2_000_000 };
 
-    public static async Task<string> Lookup(Device device, int version, CancellationToken token)
+    internal static async Task<string> Lookup(Device device, int? version, CancellationToken token,
+                                              HttpClient? client = null)
     {
-        string folder = version >= 11 ? "v3" : "v2";
-        string json = await Client.GetStringAsync($"https://usevia.app/definitions/{folder}/{device.Id}.json", token);
-        ViaDefinition.Parse(json, device.Id);
-        return json;
+        string[] folders = version is < 11 ? ["v2", "v3"] : ["v3", "v2"];
+        foreach (string folder in folders)
+        {
+            token.ThrowIfCancellationRequested();
+            using var response = await (client ?? Client).GetAsync(
+                $"https://usevia.app/definitions/{folder}/{device.Id}.json", token).ConfigureAwait(false);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) continue;
+            response.EnsureSuccessStatusCode();
+            string json = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+            // Missing definitions can return the HTML app shell with HTTP 200.
+            if (json.AsSpan().TrimStart().StartsWith("<")) continue;
+            ViaDefinition.Parse(json, device.Id);
+            return json;
+        }
+        throw new FileNotFoundException("VIA の公開カタログに機種定義がありません。");
     }
 
     internal static string StoreDirectory { get; set; } = Path.Combine(
