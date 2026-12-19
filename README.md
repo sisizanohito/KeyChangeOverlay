@@ -6,6 +6,14 @@ Windows の通知領域に常駐し、切り替えキーを押している間、
 
 [GitHub Releases](https://github.com/sisizanohito/KeyChangeOverlay/releases/latest) の Assets から `KeyChangeOverlay-*-win-x64.zip` をダウンロードし、すべて展開してください。Windows x64 用の [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/ja-jp/download/dotnet/10.0) が必要です。展開したフォルダー内の DLL と JSON は EXE と同じ場所に置いてください。
 
+## アプリの更新
+
+v0.1.1 以前をお使いの場合は、初回だけ通知領域からアプリを終了し、v0.1.2 以降の ZIP を手動で展開してください。自分で書き込めるフォルダーに置いてください。
+
+起動から約 10 秒後と、その後 24 時間ごとに GitHub Releases で正式版の有無を確認します。設定画面を開いている間は自動確認をスキップします。通知領域の右クリックメニューで「自動で更新を確認」をオフにできます。「更新を確認…」でいつでも手動確認できます。
+
+「今すぐ更新」を選ぶと ZIP をダウンロードし、GitHub が返す SHA-256 とアプリのバージョンを確認してから、アプリを終了して差し替え、再起動します。設定は引き継がれます。差し替えや再起動に失敗した場合は旧ファイルの復元を試みます。エラーが出たらアプリを手動で起動し、起動できなければ配布 ZIP を新しいフォルダーに展開してください。
+
 ## 初めて使うとき
 
 1. キーボードを USB または VIA 対応レシーバーで接続します。VIA など同じキーボードと通信するアプリは、読み込みが失敗するときに閉じてください。
@@ -101,11 +109,16 @@ Windows の標準 VIA Raw HID インターフェース（Usage Page FF60、Usage
 | `UI/` | 設定画面とダイアログ、テーマ、アイコン |
 | `Diagnostics/` | 組み込みテストと画面配置の検証 |
 
+### リリースの作成
+
+`KeyChangeOverlay.csproj` の Version を更新してコミットし、同じ番号のタグ（例 `v0.1.2`）を GitHub にプッシュすると、GitHub Actions が Windows x64 版をビルドし、テスト後に ZIP を正式版として公開します。更新機能は `KeyChangeOverlay-0.1.2-win-x64.zip` のようにバージョン部分に v を付けない名前を参照します。
+
 ### ビルドと動作確認
 
 ```powershell
 dotnet build -c Release -o bin/PinDisplay
 dotnet bin/PinDisplay/KeyChangeOverlay.dll --check
+dotnet bin/PinDisplay/KeyChangeOverlay.dll --check-update
 dotnet bin/PinDisplay/KeyChangeOverlay.dll --check-window
 dotnet bin/PinDisplay/KeyChangeOverlay.dll --scan
 ```

@@ -1,0 +1,41 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build, test and package
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content KeyChangeOverlay.csproj -Raw)).Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Tag must match project version v$version"
+          }
+          dotnet publish -c Release -r win-x64 --self-contained false -p:DebugType=None -o bin/package
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet bin/package/KeyChangeOverlay.dll --check-update
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet bin/package/KeyChangeOverlay.dll --check
+          if ($LASTEXITCODE) { exit 1 }
+          $files = 'exe','dll','deps.json','runtimeconfig.json' | ForEach-Object { "bin/package/KeyChangeOverlay.$_" }
+          $zip = "KeyChangeOverlay-$version-win-x64.zip"
+          Compress-Archive -LiteralPath $files -DestinationPath $zip
+          "ZIP=$zip" >> $env:GITHUB_ENV
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME $env:ZIP --verify-tag --generate-notes --latest

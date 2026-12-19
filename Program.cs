@@ -33,6 +33,8 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args is ["--apply-update", var pid]) return Updater.Apply(int.Parse(pid));
+        if (args is ["--check-update"]) return UpdateChecks.Run();
         if (!args.Any(a => a is "--check" or "--check-window" or "--check-displays" or "--scan"))
             CrashLog.Start();
         AppDomain.CurrentDomain.UnhandledException += (_, e) => {
@@ -57,6 +59,7 @@ static class Program
         }
         _ = Task.Run(CrashLog.LastWindowsFault);
         CrashLog.Event("initializing settings");
+        Forms.Application.EnableVisualStyles();
         var setup = new Setup();
         using var window = new OverlayGroup();
         using var menu = new Forms.ContextMenuStrip();
@@ -312,7 +315,9 @@ static class Program
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true }); }
             catch (Exception) { MessageBox.Show($"ログの保存先を開けませんでした。\n{folder}", "KeyChangeOverlay"); }
         });
-        menu.Items.Add("終了", null, (_, _) => { CrashLog.Event("exit requested"); quitting = true; app.Shutdown(); });
+        void Quit() { CrashLog.Event("exit requested"); quitting = true; app.Shutdown(); }
+        Updater.Attach(menu, () => setup.IsVisible || editor != null, Quit);
+        menu.Items.Add("終了", null, (_, _) => Quit());
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
         long nextScan = 0;
         timer.Tick += (_, _) => {
