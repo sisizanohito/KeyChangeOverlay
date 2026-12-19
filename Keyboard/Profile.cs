@@ -33,7 +33,7 @@ record Profile(string Definition, string? Saved, int Layer, int Bit, Dictionary<
             ViaDefinition.Parse(json, device.Id);
             return json;
         }
-        throw new FileNotFoundException("VIA の公開カタログに機種定義がありません。");
+        throw new FileNotFoundException("VIA の公開カタログにVIAレイアウトJSONがありません。");
     }
 
     internal static string StoreDirectory { get; set; } = Path.Combine(

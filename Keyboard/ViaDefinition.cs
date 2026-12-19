@@ -27,7 +27,7 @@ record ViaDefinition(Slot[][] Rows, string[] Custom, int Size, uint Id, string N
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         if (root.TryGetProperty("layers", out _))
-            throw new InvalidDataException("これは割り当ての保存データです。先にメーカー配布の VIA 機種定義 JSON を選んでください。");
+            throw new InvalidDataException("これは割り当ての保存データです。先にメーカー配布のVIAレイアウトJSONを選んでください。");
         var matrix = root.GetProperty("matrix");
         int rows = matrix.GetProperty("rows").GetInt32(), cols = matrix.GetProperty("cols").GetInt32();
         if (rows is < 1 or > 128 || cols is < 1 or > 128)
@@ -103,7 +103,7 @@ record ViaDefinition(Slot[][] Rows, string[] Custom, int Size, uint Id, string N
             if (line.Count > 0) result.Add(line.ToArray());
             y++;
         }
-        if (used.Count == 0) throw new InvalidDataException("VIA 定義にキーがありません。");
+        if (used.Count == 0) throw new InvalidDataException("VIAレイアウトJSONにキーがありません。");
         if (result.SelectMany(row => row).Any(k => !(k.Width >= .25 && k.Width <= 20 &&
             k.Height >= .25 && k.Height <= 10 && Math.Abs(k.X) < 200 && Math.Abs(k.Y) < 200)))
             throw new InvalidDataException("キーの寸法を確認してください。");

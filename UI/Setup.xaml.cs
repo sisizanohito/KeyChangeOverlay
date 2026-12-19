@@ -169,7 +169,7 @@ public partial class Setup : Window
         Status.Text = connected ? "接続中" : "接続待ち";
         Indicator.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, connected ? "Accent" : "Muted");
         EmptyTitle.Text = !connected ? "キーボードを接続してください" : busy ? "配列を読み込んでいます…" :
-            model == null ? "機種定義 JSON をドロップ" : "割り当てを読み込めませんでした";
+            model == null ? "VIAレイアウトJSONをドロップ" : "割り当てを読み込めませんでした";
         EmptyHint.Text = !connected ? "VIA 対応の USB キーボードまたはレシーバーを探しています。" :
             busy ? "キーボードの接続を維持してください。" : model == null ?
             "メーカーが配布する VIA の Design 用ファイルを使います。" : "保存 JSON からも割り当てを読み込めます。";
@@ -227,7 +227,7 @@ public partial class Setup : Window
             var p = Profile.Find(device);
             if (p != null)
             {
-                Connection.Text = "登録済みの設定です。別の JSON で変更できます。";
+                Connection.Text = "登録済みの設定です。別のVIAレイアウトJSONで変更できます。";
                 bindings = p.Bindings();
                 previouslyRegistered = true;
                 labels = p.Labels == null ? new() : new(p.Labels);
@@ -248,14 +248,14 @@ public partial class Setup : Window
             if (token.IsCancellationRequested) return;
             var d = ViaDefinition.Parse(json, device.Id);
             Connection.Text = Matches(device.Product, d.Name)
-                ? "VIA 公式の機種定義を取得しました。配列を確認してください。"
-                : $"接続名と異なる「{d.Name}」を取得しました。配列が違う場合は機種定義 JSON を選んでください。";
+                ? "公式カタログからVIAレイアウトJSONを取得しました。配列を確認してください。"
+                : $"接続名と異なる「{d.Name}」を取得しました。配列が違う場合は別のVIAレイアウトJSONを選んでください。";
             await Read(device, json, null, 1, token);
         }
         catch (Exception)
         {
             if (token.IsCancellationRequested) return;
-            Connection.Text = "自動で特定できませんでした。機種定義 JSON を選んでください。";
+            Connection.Text = "自動で特定できませんでした。VIAレイアウトJSONを選んでください。";
         }
     }
 
@@ -481,12 +481,12 @@ public partial class Setup : Window
             string? source = definition;
             if (export)
             {
-                if (source == null) throw new InvalidDataException("先に VIA の機種定義 JSON を選んでから、保存 JSON を読み込んでください。");
+                if (source == null) throw new InvalidDataException("先にVIAレイアウトJSONを選んでから、保存 JSON を読み込んでください。");
                 Layout.Create(ViaDefinition.Parse(source, device.Id), null, json, 0, false);
                 json = JsonSerializer.Serialize(new { layers = doc.RootElement.GetProperty("layers") });
             }
             else ViaDefinition.Parse(json, device.Id);
-            Connection.Text = export ? "保存 JSON の割り当てを読み込みます。" : "選択した JSON を使用します。保存後は次回から自動で認識します。";
+            Connection.Text = export ? "保存 JSON の割り当てを読み込みます。" : "選択したVIAレイアウトJSONを使用します。保存後は次回から自動で認識します。";
             await Read(device, export ? source! : json, export ? json : null, export ? 0 : 1, Start());
         }
         catch (Exception ex)

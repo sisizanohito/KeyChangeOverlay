@@ -97,7 +97,7 @@
      <DockPanel>
       <DockPanel DockPanel.Dock="Top" Margin="18,12,16,10">
        <Button x:Name="Browse" DockPanel.Dock="Right" Click="Choose" Height="34" FontSize="13" Padding="12,0" Background="{DynamicResource AccentTint}" Foreground="{DynamicResource AccentText}" BorderBrush="{DynamicResource AccentOutline}">
-        <StackPanel Orientation="Horizontal"><Path Data="M7,10 V0 M2,5 L7,0 12,5 M0,9 V14 H14 V9" Stroke="{DynamicResource Accent}" StrokeThickness="1.4" VerticalAlignment="Center" Margin="0,0,9,0"/><TextBlock Text="機種定義 JSON を選ぶ"/></StackPanel>
+        <StackPanel Orientation="Horizontal"><Path Data="M7,10 V0 M2,5 L7,0 12,5 M0,9 V14 H14 V9" Stroke="{DynamicResource Accent}" StrokeThickness="1.4" VerticalAlignment="Center" Margin="0,0,9,0"/><TextBlock Text="VIAレイアウトJSONを選ぶ"/></StackPanel>
        </Button>
        <TextBlock x:Name="Model" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
       </DockPanel>
@@ -152,7 +152,7 @@
            </Border>
           </Canvas>
          </Grid>
-         <TextBlock x:Name="EmptyTitle" Text="機種定義 JSON をドロップ" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,8,0,5"/>
+         <TextBlock x:Name="EmptyTitle" Text="VIAレイアウトJSONをドロップ" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,8,0,5"/>
          <TextBlock x:Name="EmptyHint" Style="{StaticResource Hint}" TextAlignment="Center" Margin="20,0" Text="メーカーが配布する VIA の Design 用ファイルを使います。"/>
         </StackPanel>
        </Grid>
