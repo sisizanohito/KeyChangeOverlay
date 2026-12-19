@@ -142,6 +142,14 @@ static class Checks
     static void Snapshot(Setup ui, string name, int width = 924, int height = 810)
         => Snapshot(ui.Root,name,width,height);
 
+    static void Snapshot(TriggerDialog dialog, string name)
+    {
+        if (!Environment.GetCommandLineArgs().Contains("--render")) return;
+        double width = Math.Min(dialog.Width, dialog.MaxWidth);
+        dialog.Root.Measure(new Size(width, double.PositiveInfinity));
+        Snapshot(dialog.Root, name, (int)width, (int)Math.Ceiling(dialog.Root.DesiredSize.Height));
+    }
+
     static void Snapshot(FrameworkElement root, string name, int width, int height)
     {
         if (!Environment.GetCommandLineArgs().Contains("--render")) return;
@@ -437,25 +445,46 @@ static class Checks
         File.Delete(Path.Combine(Profile.StoreDirectory, "display.json"));
         var editor = new PlacementEditor(both, () => null);
         editor.Panel.Fill(both,screens);
+        var panel = editor.Panel;
+        panel.Measure(new Size(1500,800));
+        panel.Arrange(new Rect(0,0,1500,800));
+        panel.UpdateLayout();
+        Check(Math.Abs(panel.Stage.Width / panel.Stage.Height - 1920d/1040) < .001);
+        panel.Scale.Value = 37;
+        Check(Math.Abs(panel.Mini.Width / panel.Stage.Width - .37) < .001);
+        panel.Fill(new Placement("side",1,0,95),screens);
+        Check(Math.Abs(panel.Stage.Width / panel.Stage.Height - 1440d/2520) < .001);
+        Check(Math.Abs(panel.Mini.Width / panel.Stage.Width - 828*1.5/1440) < .001);
+        Check(Math.Abs(System.Windows.Controls.Canvas.GetLeft(panel.Mini) + panel.Mini.Width - panel.Stage.Width*.98) < 1);
+        panel.Fill(both,screens);
         Snapshot(editor.Root,"displays",670,661);
         editor.Close();
         var testDevice = device with { Product = "VIA Keyboard" };
         var p = new Profile(json,saved,1,-1);
         var switches = new LayerBindings();
         var popup = new TriggerDialog(device,layout,d.Columns,1,switches);
+        Check(popup.Selection.Visibility == Visibility.Collapsed);
+        Snapshot(popup,"register");
         popup.Progress(-1,0);
-        Snapshot(popup.Root,"register",900,440);
         popup.Progress(24,.5);
         Check(!popup.Accept.IsEnabled && popup.Fill.ScaleX == .5);
         popup.SelectKey(1);
         Check(popup.Accept.IsEnabled && popup.Result == 25 && switches.Count == 0);
         popup.SelectKey(0);
         Check(popup.Accept.IsEnabled && popup.Result == 24 && switches.Count == 0);
-        Snapshot(popup.Root,"register-confirm",900,440);
+        Check(popup.Selection.Visibility == Visibility.Visible && popup.SelectedKey.Text == layout.Assignment(layout.BaseLayer,0));
+        Snapshot(popup,"register-confirm");
+        if (Environment.GetCommandLineArgs().Contains("--render"))
+        {
+            var previous = Palette.Current;
+            ui.SelectTheme(Palette.Choices.Single(t => t.Id == "night"));
+            Snapshot(popup,"register-night");
+            ui.SelectTheme(previous);
+        }
         switches.Set(0,24);
         popup.Detected(24);
         Check(popup.Accept.IsEnabled && popup.Guide.Text.Contains("0 → 1 → 0") && switches.Count == 1);
-        Snapshot(popup.Root,"cycle-confirm",900,440);
+        Snapshot(popup,"cycle-confirm");
         switches.Remove(0);
         popup.Close();
         var screenKey = new TriggerDialog(device,layout,d.Columns,1,switches,true);
@@ -464,7 +493,7 @@ static class Checks
         Check(!screenKey.Accept.IsEnabled);
         screenKey.SelectKey(1);
         Check(screenKey.Accept.IsEnabled && screenKey.Result == 25);
-        Snapshot(screenKey.Root,"display-key",900,440);
+        Snapshot(screenKey,"display-key");
         screenKey.Close();
         switches.Remove(1);
         var independent = new LayerBindings(new() { [1]=24,[2]=25 }, [1], 26);

@@ -214,7 +214,7 @@ static class Program
                 else if (active == null || !found.Contains(active))
                 {
                     if (found.Length > 0) Activate(found[0]);
-                    else if (initial) Configure(null);
+                    else if (initial && !args.Contains("--startup")) Configure(null);
                     else { Reset(); status.Text = "接続待ち"; }
                 }
                 initial = false;
@@ -316,6 +316,7 @@ static class Program
             catch (Exception) { MessageBox.Show($"ログの保存先を開けませんでした。\n{folder}", "KeyChangeOverlay"); }
         });
         void Quit() { CrashLog.Event("exit requested"); quitting = true; app.Shutdown(); }
+        WindowsStartup.Attach(menu);
         Updater.Attach(menu, () => setup.IsVisible || editor != null, Quit);
         menu.Items.Add("終了", null, (_, _) => Quit());
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };

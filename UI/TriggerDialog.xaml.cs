@@ -50,6 +50,13 @@ public partial class TriggerDialog : Window
         };
     }
 
+    void DragHeader(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton == MouseButtonState.Pressed) DragMove();
+    }
+
+    void CloseDialog(object sender, RoutedEventArgs e) => Close();
+
     string NameFor(int bit) => KeyFeedback.DisplayName(layout,columns,bit,bindings);
 
     internal void Progress(int bit, double fraction)
@@ -213,12 +220,14 @@ public partial class TriggerDialog : Window
         int? existing = display ? bindings.DisplayBit : bindings.For(layer);
         int index = existing is >= 24 ? KeyFeedback.KeyIndex(layout, columns, existing.Value, bindings) : -1;
         Highlight(index);
-        State.Text = index < 0 ? "キーをクリックしてください" : $"登録中のキー　{layout.Assignment(layout.BaseLayer, index)}";
+        State.Text = index < 0 ? "キーをクリックしてください" : "登録中のキー";
         Guide.Text = "キーボード本体の割り当ては変わりません。";
     }
 
     void Highlight(int selected)
     {
+        Selection.Visibility = selected < 0 ? Visibility.Collapsed : Visibility.Visible;
+        SelectedKey.Text = selected < 0 ? "" : layout.Assignment(layout.BaseLayer, selected);
         foreach (var (index, face) in faces) face.Set(index == selected);
     }
 
@@ -238,7 +247,7 @@ public partial class TriggerDialog : Window
         Again.Visibility = Logs.Visibility = Visibility.Collapsed;
         Accept.Visibility = Visibility.Visible;
         if (Result < 0) return;
-        State.Text = $"選択中　{layout.Assignment(layout.BaseLayer, index)}";
+        State.Text = "選択中のキー";
         if (bindings.Protocol == null)
             Guide.Text = "通信形式を推定しています。位置がずれる場合は実機で長押しして選んでください。";
     }
@@ -247,6 +256,7 @@ public partial class TriggerDialog : Window
     {
         if (Picker.Visibility != Visibility.Visible) { ShowPicker(); return; }
         Picker.Visibility = Visibility.Collapsed;
+        Selection.Visibility = Visibility.Collapsed;
         Cap.Visibility = Meter.Visibility = Visibility.Visible;
         Method.Content = "レイアウトから選ぶ";
         Intro.Text = display ? "表示に使うキーだけを長押ししてください。"

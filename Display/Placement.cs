@@ -9,7 +9,7 @@ using System.Windows.Threading;
 using Rectangle = System.Drawing.Rectangle;
 using Screen = System.Windows.Forms.Screen;
 
-record DisplayTarget(string Id, string Name, Rectangle Area, bool Primary)
+record DisplayTarget(string Id, string Name, Rectangle Area, bool Primary, double DpiScale = 1)
 {
     public override string ToString() => Name;
 
@@ -26,14 +26,21 @@ record DisplayTarget(string Id, string Name, Rectangle Area, bool Primary)
     [DllImport("user32.dll", CharSet=CharSet.Unicode)]
     static extern bool EnumDisplayDevicesW(string device, int index, ref MonitorInfo info, int flags);
 
+    [DllImport("user32.dll")]
+    static extern IntPtr MonitorFromPoint(System.Drawing.Point point, uint flags);
+    [DllImport("shcore.dll")]
+    static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
+
     public static DisplayTarget[] Connected() => Screen.AllScreens.OrderBy(s => s.DeviceName).Select(screen => {
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         string id = EnumDisplayDevicesW(screen.DeviceName, 0, ref info, 1) && !string.IsNullOrEmpty(info.Id)
             ? info.Id : screen.DeviceName;
         string number = screen.DeviceName.Split("DISPLAY").Last();
         var bounds = screen.Bounds;
+        var monitor = MonitorFromPoint(bounds.Location, 2);
+        double scale = GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96d : 1;
         return new DisplayTarget(id, $"ディスプレイ {number}    ·    {bounds.Width} × {bounds.Height}" +
-            (screen.Primary ? "    (メイン)" : ""), screen.WorkingArea, screen.Primary);
+            (screen.Primary ? "    (メイン)" : ""), screen.WorkingArea, screen.Primary, scale);
     }).ToArray();
 }
 

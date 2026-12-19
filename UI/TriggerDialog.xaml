@@ -1,18 +1,32 @@
 <Window x:Class="TriggerDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="切り替えキーの登録" Icon="Layer.ico"
- Width="900" SizeToContent="Height" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize"
- Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}" FontSize="14" FontFamily="Segoe UI, Yu Gothic UI" UseLayoutRounding="True">
- <WindowChrome.WindowChrome><WindowChrome CaptionHeight="52" GlassFrameThickness="0" ResizeBorderThickness="0" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
+ Width="920" SizeToContent="Height" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize"
+ WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+ Foreground="{DynamicResource Text}" FontSize="14" FontFamily="Segoe UI, Yu Gothic UI" UseLayoutRounding="True">
  <Window.Resources><ResourceDictionary Source="Theme.xaml"/></Window.Resources>
- <Border x:Name="Root" Background="{DynamicResource WindowBg}" Padding="24">
+ <Grid x:Name="Root">
+  <Border Margin="18" Background="{DynamicResource WindowBg}" CornerRadius="12">
+   <Border.Effect><DropShadowEffect BlurRadius="17" ShadowDepth="4" Direction="270" Opacity=".55"/></Border.Effect>
+  </Border>
+  <Border Margin="18" Background="{DynamicResource WindowBg}" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource Muted}">
   <StackPanel>
+   <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="22,14,16,14"
+           Background="Transparent" MouseLeftButtonDown="DragHeader">
+   <StackPanel>
    <DockPanel>
-    <Border DockPanel.Dock="Right" Background="{DynamicResource AccentTint}" CornerRadius="7" Padding="12,5">
+    <Button DockPanel.Dock="Right" Style="{StaticResource Bare}" Width="32" Padding="0" Margin="12,0,0,0"
+            AutomationProperties.Name="閉じる" ToolTip="閉じる (Esc)" Click="CloseDialog">
+     <Path Data="M0,0 L12,12 M12,0 L0,12" Stroke="{DynamicResource Text}" StrokeThickness="1.5"/>
+    </Button>
+    <Border DockPanel.Dock="Right" VerticalAlignment="Center" Background="{DynamicResource AccentTint}" CornerRadius="7" Padding="12,5">
      <TextBlock x:Name="Layer" FontWeight="SemiBold" Foreground="{DynamicResource AccentText}"/>
     </Border>
     <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="Bold" FontSize="20" VerticalAlignment="Center"/>
    </DockPanel>
-   <TextBlock x:Name="Intro" Style="{StaticResource Hint}" Margin="0,12,0,18"/>
+   <TextBlock x:Name="Intro" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+   </StackPanel>
+   </Border>
+   <StackPanel Margin="22,16,22,14">
    <Border Background="{DynamicResource PanelBg}" CornerRadius="13" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="18,17">
     <StackPanel>
      <Viewbox x:Name="Picker" StretchDirection="DownOnly" MaxHeight="300"/>
@@ -22,22 +36,31 @@
        <TextBlock x:Name="Legend" FontSize="23" FontWeight="Bold" Text="…"/>
       </Viewbox>
      </Border>
-     <TextBlock x:Name="State" Margin="0,15,0,6" TextAlignment="Center" FontSize="17" FontWeight="SemiBold" Text="準備中です"/>
-     <TextBlock x:Name="Guide" Style="{StaticResource Hint}" TextAlignment="Center" MinHeight="42" Text="キーボードから手を離してください。"/>
+    </StackPanel>
+   </Border>
+   <DockPanel Margin="0,12,0,4" MinHeight="30" LastChildFill="False">
+    <TextBlock x:Name="State" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Text="準備中です"/>
+    <Border x:Name="Selection" Background="{DynamicResource AccentTint}" CornerRadius="6" Padding="11,4" Margin="12,0,0,0">
+     <TextBlock x:Name="SelectedKey" Foreground="{DynamicResource AccentText}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+    </Border>
+   </DockPanel>
+   <TextBlock x:Name="Guide" Style="{StaticResource Hint}" Text="キーボードから手を離してください。"/>
      <Border x:Name="Meter" Visibility="Collapsed" Background="{DynamicResource Line}" Height="5" CornerRadius="3" Margin="0,12,0,0">
       <Border Background="{DynamicResource Accent}" CornerRadius="3">
        <Border.RenderTransform><ScaleTransform x:Name="Fill" ScaleX="0"/></Border.RenderTransform>
       </Border>
      </Border>
-    </StackPanel>
-   </Border>
-   <DockPanel Margin="0,20,0,0">
+   </StackPanel>
+   <Border Background="{DynamicResource PanelBg}" CornerRadius="0,0,11,11" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="22,14">
+   <DockPanel>
     <Button x:Name="Method" DockPanel.Dock="Left" Content="実機で長押しして選ぶ" Click="ChangeMethod"/>
     <Button x:Name="Accept" DockPanel.Dock="Right" Style="{StaticResource Action}" Content="このキーを登録" Click="Confirm" IsEnabled="False" Margin="8,0,0,0"/>
     <Button x:Name="Again" DockPanel.Dock="Right" Content="やり直す" Click="Retry" Visibility="Collapsed"/>
      <Button x:Name="Logs" DockPanel.Dock="Right" Content="ログの場所" Click="OpenLogs" Visibility="Collapsed" Margin="0,0,8,0"/>
     <Button HorizontalAlignment="Right" Content="キャンセル" Style="{StaticResource Bare}" IsCancel="True"/>
    </DockPanel>
+   </Border>
   </StackPanel>
  </Border>
+ </Grid>
 </Window>

@@ -511,13 +511,18 @@ public partial class Setup : Window
             using var close = token.Register(() => popup.Dispatcher.InvokeAsync(() => {
                 if (popup.IsVisible) popup.Close();
             }));
+            RegistrationShade.Visibility = Visibility.Visible;
             if (popup.ShowDialog() == true && !token.IsCancellationRequested)
             {
                 if (display) RegisterDisplay(popup.Result);
                 else Register(popup.Result);
             }
         }
-        finally { if (!token.IsCancellationRequested) { busy = false; UpdateControls(); WatchPreview(); } }
+        finally
+        {
+            RegistrationShade.Visibility = Visibility.Collapsed;
+            if (!token.IsCancellationRequested) { busy = false; UpdateControls(); WatchPreview(); }
+        }
     }
 
     void Finish(object sender, RoutedEventArgs e)

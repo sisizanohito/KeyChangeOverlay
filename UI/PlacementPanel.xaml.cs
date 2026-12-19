@@ -20,6 +20,8 @@ public partial class PlacementPanel : UserControl
     DisplayTarget[] connected = [];
     double x, y;
     Vector grab;
+    Rect travel;
+    Window? owner;
     bool ready;
     static readonly string[] Labels = ["左上","上中央","右上","左中央","中央","右中央","左下","下中央","右下"];
     record Choice(string Id,string Label)
@@ -53,6 +55,16 @@ public partial class PlacementPanel : UserControl
             Positions.Children.Add(b);
         }
         Fill(settings, DisplayTarget.Connected());
+        SizeChanged += ResizeStage;
+        Loaded += (_,_) => {
+            owner = Window.GetWindow(this);
+            if (owner != null) owner.SizeChanged += ResizeStage;
+            ArrangeMiniature(Current);
+        };
+        Unloaded += (_,_) => {
+            if (owner != null) owner.SizeChanged -= ResizeStage;
+            owner = null;
+        };
         timer.Tick += (_,_) => { timer.Stop(); trial.Hide(); };
         screens.Tick += (_,_) => {
             var now = DisplayTarget.Connected();
@@ -97,13 +109,14 @@ public partial class PlacementPanel : UserControl
         if (!ReferenceEquals(miniature,data))
         {
             miniature = data;
-            var board = Overlay.Board(data, data.Triggers.Keys.First(), true);
+            var board = Overlay.Board(data, data.Triggers.Keys.First());
+            TextOptions.SetTextFormattingMode(board, TextFormattingMode.Ideal);
             KeysPreview.Child = board;
             board.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
-            natural = new Size(board.DesiredSize.Width+36, board.DesiredSize.Height+74);
+            natural = board.DesiredSize;
         }
         var p = Current;
-        Info.Text = p.Target == "all" ? "各画面の同じ位置に、同時に表示します。"
+        Info.Text = p.Target == "all" ? "各画面の同じ位置に表示します。縮小図はメインディスプレイです。"
             : p.Target != "primary" && !connected.Any(d => d.Id == p.Target)
             ? "再接続されるまではメインディスプレイに表示します。"
             : "タスクバーを除いた領域に表示します。";
@@ -124,18 +137,32 @@ public partial class PlacementPanel : UserControl
 
     void ArrangeMiniature(Placement p)
     {
-        double w = Stage.ActualWidth, h = Stage.ActualHeight;
-        if (w > 0 && h > 0 && natural.Width > 0 && natural.Height > 0)
-        {
-            Across.X2 = w; Across.Y1 = Across.Y2 = h/2;
-            Down.Y2 = h; Down.X1 = Down.X2 = w/2;
-            double ratio = natural.Width / natural.Height;
-            Mini.Width = Math.Min(w*p.Width/100d, h*.80*ratio);
-            Mini.Height = Mini.Width / ratio;
-            Mini.Opacity = p.Opacity/100d;
-            Canvas.SetLeft(Mini,.02*w + x*(.96*w-Mini.Width));
-            Canvas.SetTop(Mini,.045*h + y*(.91*h-Mini.Height));
-        }
+        if (!ready || connected.Length == 0 || ActualWidth <= 0) return;
+        var targets = p.Resolve(connected);
+        var screen = targets.FirstOrDefault(s => s.Primary) ?? targets[0];
+        var area = screen.Area;
+        if (area.Width <= 0 || area.Height <= 0) return;
+        double inset = 2 * (ScreenFrame.Padding.Left + ScreenFrame.BorderThickness.Left);
+        double available = Math.Max(1, ActualWidth - ControlsColumn.Width.Value - inset);
+        // Reserve space for the controls above and below the screen in each host.
+        double controlsHeight = owner is Setup ? 592 : 430;
+        double height = Math.Clamp((owner?.ActualHeight ?? 648) - controlsHeight, 218, 680);
+        double factor = Math.Min(available / area.Width, height / area.Height);
+        double w = Stage.Width = area.Width * factor;
+        double h = Stage.Height = area.Height * factor;
+        Across.X2 = w; Across.Y1 = Across.Y2 = h/2;
+        Down.Y2 = h; Down.X1 = Down.X2 = w/2;
+
+        var frame = p.Frame(area, natural, screen.DpiScale);
+        Mini.Width = frame.Width * factor;
+        Mini.Height = frame.Height * factor;
+        KeysPreview.Opacity = p.Opacity/100d;
+        Canvas.SetLeft(Mini,(frame.Left-area.Left)*factor);
+        Canvas.SetTop(Mini,(frame.Top-area.Top)*factor);
+        var start = (p with { X = 0, Y = 0 }).Frame(area, natural, screen.DpiScale);
+        var end = (p with { X = 1, Y = 1 }).Frame(area, natural, screen.DpiScale);
+        travel = new Rect((start.Left-area.Left)*factor, (start.Top-area.Top)*factor,
+            (end.Left-start.Left)*factor, (end.Top-start.Top)*factor);
     }
 
     void Press(object sender, MouseButtonEventArgs e)
@@ -150,9 +177,8 @@ public partial class PlacementPanel : UserControl
     {
         if (!Stage.IsMouseCaptured) return;
         var point = e.GetPosition(Stage) - grab;
-        double w = Stage.ActualWidth, h = Stage.ActualHeight;
-        x = Math.Clamp((point.X-.02*w)/(.96*w-Mini.Width),0,1);
-        y = Math.Clamp((point.Y-.045*h)/(.91*h-Mini.Height),0,1);
+        if (travel.Width > 0) x = Math.Clamp((point.X-travel.X)/travel.Width,0,1);
+        if (travel.Height > 0) y = Math.Clamp((point.Y-travel.Y)/travel.Height,0,1);
         UpdateView();
     }
     void Release(object sender, MouseButtonEventArgs e) { Stage.ReleaseMouseCapture(); UpdateView(); }

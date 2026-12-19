@@ -29,6 +29,7 @@
    </DrawingBrush>
   </ResourceDictionary>
  </Window.Resources>
+ <Grid>
  <DockPanel x:Name="Root" Background="{DynamicResource WindowBg}">
   <Border DockPanel.Dock="Top" Height="54" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="32,0">
    <DockPanel>
@@ -213,5 +214,7 @@
   </ScrollViewer>
   </Grid>
  </DockPanel>
+ <Border x:Name="RegistrationShade" Background="#66000000" Visibility="Collapsed"/>
+ </Grid>
 </Window>
 

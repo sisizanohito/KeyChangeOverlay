@@ -23,30 +23,31 @@
    <StackPanel>
     <TextBlock Text="表示先" FontWeight="SemiBold" Margin="0,0,0,8"/>
     <ComboBox x:Name="Targets" SelectionChanged="Changed"/>
-    <TextBlock x:Name="Info" Style="{StaticResource Hint}" Margin="0,6,0,19"/>
+    <TextBlock x:Name="Info" Style="{StaticResource Hint}" Margin="0,6,0,11"/>
     <DockPanel>
      <TextBlock x:Name="PositionLabel" DockPanel.Dock="Right" Foreground="{DynamicResource AccentText}"/>
      <TextBlock Text="表示位置" FontWeight="SemiBold"/>
     </DockPanel>
-    <Grid Margin="0,10,0,0">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="185"/></Grid.ColumnDefinitions>
-     <Border Background="{DynamicResource WindowBg}" BorderThickness="1" BorderBrush="{DynamicResource Edge}" CornerRadius="12" Height="214" Padding="7">
-      <Canvas x:Name="Stage" Background="{DynamicResource PanelBg}" ClipToBounds="True" SizeChanged="ResizeStage" Cursor="Hand"
+    <Grid Margin="0,10,0,0" HorizontalAlignment="Center">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition x:Name="ControlsColumn" Width="185"/></Grid.ColumnDefinitions>
+     <Border x:Name="ScreenFrame" Background="{DynamicResource WindowBg}" BorderThickness="1" BorderBrush="{DynamicResource Edge}" CornerRadius="12" Padding="7" VerticalAlignment="Center">
+      <Canvas x:Name="Stage" Background="{DynamicResource PanelBg}" ClipToBounds="True" Cursor="Hand" UseLayoutRounding="False"
           MouseLeftButtonDown="Press" MouseMove="Drag" MouseLeftButtonUp="Release">
        <Line x:Name="Across" Stroke="{DynamicResource Edge}" StrokeDashArray="4,5"/>
        <Line x:Name="Down" Stroke="{DynamicResource Edge}" StrokeDashArray="4,5"/>
-       <Border x:Name="Mini" CornerRadius="5" Background="{DynamicResource WindowBg}" BorderThickness="1" BorderBrush="{DynamicResource Accent}" Cursor="SizeAll" Padding="3">
-        <Viewbox x:Name="KeysPreview"/>
-       </Border>
+       <Grid x:Name="Mini" Cursor="SizeAll" Background="Transparent">
+        <Viewbox x:Name="KeysPreview" IsHitTestVisible="False"/>
+        <Border CornerRadius="5" BorderThickness="1" BorderBrush="{DynamicResource Accent}" IsHitTestVisible="False"/>
+       </Grid>
       </Canvas>
      </Border>
      <UniformGrid x:Name="Positions" Grid.Column="1" Rows="3" Columns="3" Height="164" Margin="18,0,0,0"/>
     </Grid>
-    <TextBlock Text="9 か所から選ぶか、左のキーボードをドラッグして調整できます。" Style="{StaticResource Hint}" Margin="0,8,0,17"/>
+    <TextBlock Text="9 か所から選ぶか、左のキーボードをドラッグして調整できます。" Style="{StaticResource Hint}" Margin="0,6,0,10"/>
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="30"/><ColumnDefinition/></Grid.ColumnDefinitions>
      <StackPanel>
-      <DockPanel><TextBlock x:Name="ScaleText" DockPanel.Dock="Right" Foreground="{DynamicResource AccentText}"/><TextBlock FontWeight="SemiBold" Text="表示幅の上限"/></DockPanel>
+      <DockPanel><TextBlock x:Name="ScaleText" DockPanel.Dock="Right" Foreground="{DynamicResource AccentText}"/><TextBlock FontWeight="SemiBold" Text="スケール"/></DockPanel>
       <Slider x:Name="Scale" Minimum="25" Maximum="95" ValueChanged="Changed" Margin="0,6,0,0"/>
      </StackPanel>
      <StackPanel Grid.Column="2">
